@@ -33,28 +33,30 @@ async function pollMessages() {
             if (messages.length > 0) {
                 console.log(`Received ${messages.length} messages.`);
                 const channel = await client.channels.fetch(CHANNEL_ID);
-                
-                if (channel) {
-                    for (const msg of messages) {
-                        try {
-                            // Construct the message content
-                            // You might want to format it nicely, e.g. include timestamp?
-                            // For now sending just the content as requested.
-                            await channel.send(`[${new Date(msg.timestamp * 1000).toLocaleTimeString()}] ${msg.content}`);
-                            
-                            // Update last ID only after successful send (or at least attempt)
-                            // to avoid skipping if send fails? 
-                            // Actually, if discord fails we might want to retry sending these specific messages.
-                            // But for simplicity/memory constraints, we update `lastMessageId` to the max received.
-                            if (msg.id > lastMessageId) {
-                                lastMessageId = msg.id;
-                            }
-                        } catch (sendErr) {
-                            console.error('Failed to send message to Discord:', sendErr);
-                        }
-                    }
-                } else {
+
+                if (!channel) {
                     console.error('Target channel not found!');
+                    return;
+                }
+
+                for (const msg of messages) {
+                    try {
+                        // Construct the message content using Discord timestamp syntax
+                        // Discord will render <t:UNIX:format> in each user's local timezone.
+                        const ts = Number.isFinite(Number(msg.timestamp)) ? Math.floor(Number(msg.timestamp)) : Math.floor(Date.now() / 1000);
+                        // Use the short time format 'T' (e.g. 16:20) — change ':T' to ':t' or ':f' if desired
+                        await channel.send(`[<t:${ts}:T>] ${msg.content}`);
+
+                        // Update last ID only after successful send (or at least attempt)
+                        // to avoid skipping if send fails? 
+                        // Actually, if discord fails we might want to retry sending these specific messages.
+                        // But for simplicity/memory constraints, we update `lastMessageId` to the max received.
+                        if (msg.id > lastMessageId) {
+                            lastMessageId = msg.id;
+                        }
+                    } catch (sendErr) {
+                        console.error('Failed to send message to Discord:', sendErr);
+                    }
                 }
             }
         }
