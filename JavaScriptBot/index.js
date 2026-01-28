@@ -1,0 +1,90 @@
+require('dotenv').config();
+const { Client, GatewayIntentBits, Events } = require('discord.js');
+const axios = require('axios');
+
+// --- CONFIGURATION ---
+const POLL_DELAY = 1000; // ms
+const LUA_PLUGIN_URL = 'http://localhost:3060/messages';
+const DISCORD_TOKEN = process.env.DISCORD_TOKEN;
+const CHANNEL_ID = process.env.CHANNEL_ID;
+
+// --- STATE ---
+let lastMessageId = 0;
+
+// --- DISCORD CLIENT ---
+const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+
+client.once(Events.ClientReady, c => {
+    console.log(`Ready! Logged in as ${c.user.tag}`);
+    startPolling();
+});
+
+async function pollMessages() {
+    try {
+        const response = await axios.get(LUA_PLUGIN_URL, {
+            headers: {
+                'x-last-id': lastMessageId.toString()
+            },
+            timeout: 2000 // Don't hang forever if plugin is frozen
+        });
+
+        if (response.status === 200 && Array.isArray(response.data)) {
+            const messages = response.data;
+            if (messages.length > 0) {
+                console.log(`Received ${messages.length} messages.`);
+                const channel = await client.channels.fetch(CHANNEL_ID);
+                
+                if (channel) {
+                    for (const msg of messages) {
+                        try {
+                            // Construct the message content
+                            // You might want to format it nicely, e.g. include timestamp?
+                            // For now sending just the content as requested.
+                            await channel.send(`[${new Date(msg.timestamp * 1000).toLocaleTimeString()}] ${msg.content}`);
+                            
+                            // Update last ID only after successful send (or at least attempt)
+                            // to avoid skipping if send fails? 
+                            // Actually, if discord fails we might want to retry sending these specific messages.
+                            // But for simplicity/memory constraints, we update `lastMessageId` to the max received.
+                            if (msg.id > lastMessageId) {
+                                lastMessageId = msg.id;
+                            }
+                        } catch (sendErr) {
+                            console.error('Failed to send message to Discord:', sendErr);
+                        }
+                    }
+                } else {
+                    console.error('Target channel not found!');
+                }
+            }
+        }
+    } catch (error) {
+        if (error.code === 'ECONNREFUSED') {
+            // Plugin likely not running, suppress spam
+            // console.log('Lua plugin not reachable, retrying...');
+        } else {
+            console.error('Error polling messages:', error.message);
+        }
+    }
+}
+
+function startPolling() {
+    // using recursive setTimeout to ensure we don't pile up requests if they take long
+    const loop = async () => {
+        await pollMessages();
+        setTimeout(loop, POLL_DELAY);
+    };
+    loop();
+}
+
+if (!DISCORD_TOKEN) {
+    console.error("Missing DISCORD_TOKEN in .env");
+    process.exit(1);
+}
+
+if (!CHANNEL_ID) {
+    console.error("Missing CHANNEL_ID in .env");
+    process.exit(1);
+}
+
+client.login(DISCORD_TOKEN);
