@@ -1,15 +1,36 @@
 require('dotenv').config();
 const { Client, GatewayIntentBits, Events } = require('discord.js');
 const axios = require('axios');
+const { exec } = require('child_process');
+const util = require('util');
+const execPromise = util.promisify(exec);
 
 // --- CONFIGURATION ---
 const POLL_DELAY = 1000; // ms
 const LUA_PLUGIN_URL = 'http://localhost:3060/messages';
 const DISCORD_TOKEN = process.env.DISCORD_TOKEN;
 const CHANNEL_ID = process.env.CHANNEL_ID;
+const CONTAINER_NAME = process.env.CONTAINER_NAME || 'kyber-server';
 
 // --- STATE ---
 let lastMessageId = 0;
+let httpSecret = null;
+
+async function getHttpSecret() {
+    if (httpSecret) return httpSecret;
+    try {
+        const { stdout } = await execPromise(`docker inspect --format="{{range .Config.Env}}{{println .}}{{end}}" ${CONTAINER_NAME}`);
+        const envVars = stdout.split('\n');
+        const secretVar = envVars.find(v => v.startsWith('HTTP_SECRET='));
+        if (secretVar) {
+            httpSecret = secretVar.split('=')[1].trim();
+            return httpSecret;
+        }
+    } catch (error) {
+        console.error('Failed to fetch HTTP_SECRET from container:', error.message);
+    }
+    return null;
+}
 
 // --- DISCORD CLIENT ---
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
@@ -21,9 +42,11 @@ client.once(Events.ClientReady, c => {
 
 async function pollMessages() {
     try {
+        const secret = await getHttpSecret();
         const response = await axios.get(LUA_PLUGIN_URL, {
             headers: {
-                'x-last-id': lastMessageId.toString()
+                'x-last-id': lastMessageId.toString(),
+                'x-http-secret': secret || ''
             },
             timeout: 2000 // Don't hang forever if plugin is frozen
         });

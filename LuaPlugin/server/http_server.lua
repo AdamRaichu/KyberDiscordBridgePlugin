@@ -116,6 +116,20 @@ function HttpServer:update(deltaSecs)
                 goto continue
             end
 
+            -- Security Check
+            local expectedSecret = os.getenv("HTTP_SECRET")
+            local providedSecret = request.headers["x-http-secret"]
+
+            if expectedSecret and expectedSecret ~= "" then
+                if providedSecret ~= expectedSecret then
+                    print("Unauthorized access attempt. Invalid HTTP_SECRET.")
+                    local response = "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"
+                    client:Send(response)
+                    self:removeClient(client)
+                    goto continue
+                end
+            end
+
             self.requestCallback(HttpRequest.new(self, client, request.method, request.path, request.headers,
                 request.body))
         end

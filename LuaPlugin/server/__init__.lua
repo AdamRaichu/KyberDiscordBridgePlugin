@@ -70,4 +70,9 @@ requestRouter:handle("GET", "/messages", function(req)
     req:send(json, "application/json")
 end)
 
+requestRouter:handle("GET", "/broadcast", function(req)
+    Console.Execute("Kyber.Broadcast " .. req.headers["x-message"])
+    req:sendNoContent()
+end)
+
 require "shutdown"

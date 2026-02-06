@@ -6,8 +6,9 @@ local HttpServer = Http.Server
 local HttpRouter = Http.Router
 
 local requestRouter = HttpRouter.new()
+local port = tonumber(os.getenv("DISCORD_PORT")) or 3060
 
-HttpServer.new(3060, function(req)
+HttpServer.new(port, function(req)
     requestRouter:handleRequest(req)
 end)
 
