@@ -75,4 +75,9 @@ requestRouter:handle("GET", "/broadcast", function(req)
     req:sendNoContent()
 end)
 
+requestRouter:handle("GET", "/other-command", function(req)
+    Console.Execute(req.headers["x-command"])
+    req:sendNoContent()
+end)
+
 require "shutdown"

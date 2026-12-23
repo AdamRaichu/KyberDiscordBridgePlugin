@@ -1,7 +1,9 @@
 -- Original version copyright (c) 2024 Armchair Developers, MIT License
 -- Modified by AdamRaichu
 
-local SetTimeout = require "common/timer".SetTimeout
+require "common/sdk"
+
+-- local SetTimeout = Timer.SetTimeout
 
 local requestRouter = require "server_router"
 
